@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تقرير الطالب</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/style.css">
+<style>
+/* Printable reports. The browser's own "Save as PDF" keeps Arabic text shaped, selectable and sharp,
+   which canvas-based PDF libraries do not. The sheet is always light so it prints the same in either theme. */
+.rp-bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 16px}
+.rp-bar .in{max-width:900px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rp-bar p{margin:0;color:var(--muted);font-size:14px;flex:1 1 260px}
+.sheets{max-width:900px;margin:20px auto;padding:0 16px;display:grid;gap:20px}
+.sheet{background:#fff;color:#14203A;border:1px solid var(--border);border-radius:12px;padding:28px 30px;font:14px/1.7 var(--body)}
+.sheet h1,.sheet h2,.sheet h3{font-family:var(--display);margin:0;color:#14203A}
+.sheet h1{font-size:22px}.sheet h2{font-size:16px;margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid #1F3A68;break-after:avoid;page-break-after:avoid}
+.sheet thead{display:table-header-group}
+.rp-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding-bottom:12px;border-bottom:3px solid #1F3A68}
+.rp-head .org{font-size:13px;color:#55617A;text-align:left}
+.rp-head .org b{display:block;color:#14203A;font-size:15px}
+.info{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 18px;margin-top:14px}
+.info div{font-size:13px}.info span{color:#55617A}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.kp div{border:1px solid #DCE2EB;border-radius:8px;padding:8px 10px;break-inside:avoid}
+.kp span{display:block;color:#55617A;font-size:12px}.kp b{font-size:18px;font-family:var(--display)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two section{border:1px solid #DCE2EB;border-radius:8px;padding:8px 12px;break-inside:avoid}
+.two h3{font-size:14px;margin-bottom:4px}.two ul{margin:0;padding:0 18px 0 0}.two li{font-size:13px}
+.sheet table{width:100%;border-collapse:collapse;font-size:12.5px}
+.sheet th,.sheet td{border:1px solid #DCE2EB;padding:5px 8px;text-align:right}
+.sheet th{background:#EEF1F6;font-weight:600}
+.sheet tr{break-inside:avoid}
+.tag{font-weight:600;white-space:nowrap}.tag.s{color:#17844B}.tag.m{color:#966000}.tag.w{color:#C23B2E}.tag.n{color:#55617A}
+.note{color:#55617A;font-size:12px;margin-top:6px}
+.sign{display:flex;justify-content:space-between;margin-top:28px;font-size:13px;break-inside:avoid}
+.sign div{min-width:200px}.sign i{display:block;border-bottom:1px dotted #55617A;height:26px}
+.gen{color:#55617A;font-size:11px;margin-top:14px;text-align:left}
+@media (max-width:640px){.info{grid-template-columns:1fr 1fr}.kp{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.sheet{padding:18px 14px}}
+@page{size:A4;margin:12mm}
+@media print{
+  html,body{background:#fff!important}
+  .nav,.rp-bar,.toasts{display:none!important}
+  .sheets{margin:0;padding:0;max-width:none;gap:0}
+  .sheet{border:0;border-radius:0;padding:0;break-after:page}
+  .sheet:last-child{break-after:auto}
+  .info{grid-template-columns:repeat(3,1fr)}.kp{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<header class="nav" id="nav"></header>
+<div class="rp-bar"><div class="in">
+  <a class="ghost" id="backLink" href="/dashboard.html">رجوع</a>
+  <p id="hint">لتنزيل الملف: اضغط «تنزيل PDF» ثم اختر «حفظ بصيغة PDF» (Save as PDF) في نافذة الطباعة.</p>
+  <button class="primary" id="printBtn" type="button" disabled>تنزيل PDF</button>
+</div></div>
+<main id="view" aria-live="polite"><div class="sheets" id="sheets"></div></main>
+<script src="/site.js"></script>
+<script src="/common.js"></script>
+<script src="/questions.js"></script>
+<script src="/analytics.js"></script>
+<script>
+// ?id=N          one student's report (staff)
+// (no params)    the signed-in student's own report
+// ?mode=summary&stage=S   one-page summary of every student in a stage ("all" = whole school)
+// ?mode=each&stage=S      one page per student in a stage
+const P=new URLSearchParams(location.search), MODE=P.get("mode"), STAGE=P.get("stage")??"all", ID=P.get("id");
+const pc=r=>r.answered?Math.round(r.correct/r.answered*100):null;
+const rate=r=>r.answered<MIN_ANSWERS?["n","بيانات قليلة"]:pc(r)>=STRONG?["s","قوي"]:pc(r)>=WEAK?["m","متوسط"]:["w","ضعيف"];
+const v=x=>x==null?"—":x+"%";
+const today=()=>new Date().toLocaleDateString("ar-SA-u-ca-islamic-umalqura-nu-latn",{dateStyle:"long"});
+const greg=()=>new Date().toLocaleDateString("ar-u-ca-gregory-nu-latn",{dateStyle:"long"})+" م";
+const scopeName=s=>s==="all"?"جميع المراحل":s===""?"مرحلة غير محددة":s;
+
+const headHTML=(title,sub)=>`<div class="rp-head"><div><h1>${esc(title)}</h1><div class="note">${esc(sub)}</div></div>
+  <div class="org"><b>${esc(SITE.school)}</b>${esc(SITE.name)}<br>${esc(today())}<br>${esc(greg())}</div></div>`;
+const signHTML=()=>`<div class="sign"><div>معلم المادة: ${esc(SITE.credits?.[0]?.[1]||"")}<i></i></div><div>التوقيع<i></i></div></div>
+  <div class="gen">أُنشئ من منصة ${esc(SITE.name)} في ${esc(fmtDate(new Date()))}</div>`;
+
+// Units of every grade the student answered in, weakest first.
+function unitRows(byUnit){
+  const seen=new Map(byUnit.map(r=>[r.unit,r]));
+  const grades=Object.keys(GRADES).filter(g=>GRADES[g].units.some(k=>seen.has(k)));
+  return grades.flatMap(g=>GRADES[g].units.map(k=>({grade:GRADES[g].name,...(seen.get(k)||{unit:k,answered:0,correct:0})})))
+    .sort((a,b)=>(!a.answered)-(!b.answered)||pc(a)-pc(b));
+}
+
+function studentSheet(p){
+  const s=p.student, st=p.stats, an=p.analytics, rows=unitRows(an.byUnit);
+  const rated=rows.filter(r=>r.answered>=MIN_ANSWERS);
+  const strong=rated.filter(r=>pc(r)>=STRONG).sort((a,b)=>pc(b)-pc(a)), weak=rated.filter(r=>pc(r)<WEAK);
+  const earned=p.achievements.filter(a=>a.earned_at);
+  const li=r=>`<li>${esc(TOPICS[r.unit]||r.unit)} — <b><bdi dir="ltr">${pc(r)}%</bdi></b></li>`;
+  return `<article class="sheet">
+    ${headHTML("تقرير أداء الطالب",SITE.areaIntro)}
+    <div class="info">
+      <div><span>الاسم: </span><b><bdi>${esc(s.full_name)}</bdi></b></div>
+      <div><span>المدرسة: </span>${esc(s.school||SITE.school)}</div>
+      <div><span>المرحلة: </span>${esc(s.stage||"—")}${s.class_name?` · الشعبة ${esc(s.class_name)}`:""}</div>
+      <div><span>اسم المستخدم: </span><bdi dir="ltr">${esc(s.username)}</bdi></div>
+      <div><span>المستوى: </span>${p.level.number} · ${esc(p.level.title)}</div>
+      <div><span>عضو منذ: </span>${esc(fmtDay(s.created_at))}</div>
+    </div>
+    <h2>ملخص الأداء</h2>
+    <div class="kp">
+      <div><span>الاختبارات المنجزة</span><b>${st.attempts}</b></div>
+      <div><span>متوسط الدرجة</span><b>${v(st.avg)}</b></div>
+      <div><span>أفضل درجة</span><b>${v(st.best)}</b></div>
+      <div><span>آخر درجة</span><b>${v(st.last)}</b></div>
+      <div><span>الإجابات الصحيحة</span><b>${st.correct} <small>من ${st.answered}</small></b></div>
+      <div><span>دقة الإجابة</span><b>${st.answered?Math.round(st.correct/st.answered*100)+"%":"—"}</b></div>
+      <div><span>الإنجازات</span><b>${earned.length} <small>من ${p.achievements.length}</small></b></div>
+      <div><span>أطول سلسلة أيام</span><b>${st.streak}</b></div>
+    </div>
+    ${st.attempts?`<h2>نقاط القوة والضعف</h2>
+    <div class="two">
+      <section><h3 class="tag s">▲ نقاط القوة</h3>${strong.length?`<ul>${strong.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} تجاوز فيها ${STRONG}% بعد.</p>`}</section>
+      <section><h3 class="tag w">▼ نقاط الضعف</h3>${weak.length?`<ul>${weak.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} أقل من ${WEAK}%.</p>`}</section>
+    </div>
+    ${weak.length?`<p><b>التوصية:</b> مراجعة ${weak.slice(0,3).map(r=>esc(TOPICS[r.unit]||r.unit)).join("، ")}، ثم إعادة اختبار فيها.</p>`:""}
+    <h2>الأداء في ${esc(SITE.areaWordPlural)}</h2>
+    <table><thead><tr><th>${esc(SITE.areaWord)}</th><th>الصف</th><th>الإجابات</th><th>الصحيحة</th><th>النسبة</th><th>التقييم</th></tr></thead><tbody>
+    ${rows.map(r=>{const [c,t]=rate(r);return `<tr><td>${esc(TOPICS[r.unit]||r.unit)}</td><td>${esc(r.grade)}</td><td>${r.answered}</td><td>${r.correct}</td><td>${v(pc(r))}</td><td class="tag ${c}">${t}</td></tr>`;}).join("")}
+    </tbody></table>
+    <p class="note">يُحكم على ${esc(SITE.areaWord)} بعد ${MIN_ANSWERS} إجابات على الأقل · قوي ≥ ${STRONG}% · ضعيف أقل من ${WEAK}%</p>
+    ${p.recent.length?`<h2>آخر الاختبارات</h2><table><thead><tr><th>التاريخ</th><th>الدرجة</th><th>النسبة</th><th>${esc(SITE.scopeHeader)}</th></tr></thead><tbody>
+      ${p.recent.slice(0,10).map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${r.score} من ${r.total}</td><td>${r.percent}%</td><td>${esc(SITE.scopeLabel(r))}</td></tr>`).join("")}</tbody></table>`:""}`
+    :`<p class="note" style="margin-top:16px">لم يُنهِ الطالب أي اختبار فردي بعد، لذلك لا توجد بيانات أداء.</p>`}
+    ${signHTML()}
+  </article>`;
+}
+
+function summarySheet(d){
+  const k=d.kpi||{}, rows=unitRows(d.byUnit).filter(r=>r.answered);
+  const studs=d.students;
+  return `<article class="sheet">
+    ${headHTML("تقرير أداء الطلاب",`النطاق: ${scopeName(STAGE)} · عدد الطلاب: ${studs.length}`)}
+    <div class="kp">
+      <div><span>عدد الطلاب</span><b>${k.students??studs.length}</b></div>
+      <div><span>الاختبارات المنجزة</span><b>${k.attempts??0}</b></div>
+      <div><span>متوسط الدرجات</span><b>${v(k.avg_percent)}</b></div>
+      <div><span>طلاب لم يختبروا</span><b>${studs.filter(s=>!s.attempts).length}</b></div>
+    </div>
+    <h2>ترتيب الطلاب</h2>
+    ${studs.length?`<table><thead><tr><th>#</th><th>الطالب</th><th>المرحلة</th><th>الشعبة</th><th>الاختبارات</th><th>متوسط الدرجة</th><th>دقة الإجابة</th><th>الإنجازات</th></tr></thead><tbody>
+    ${studs.map((s,i)=>`<tr><td>${s.attempts?i+1:"—"}</td><td><bdi>${esc(s.full_name)}</bdi></td><td>${esc(s.stage||"—")}</td><td>${esc(s.class_name||"—")}</td><td>${s.attempts}</td><td>${v(s.avg_percent)}</td><td>${v(pc(s))}</td><td>${s.badges}</td></tr>`).join("")}
+    </tbody></table>`:`<p class="note">لا يوجد طلاب في هذا النطاق.</p>`}
+    ${rows.length?`<h2>الأداء في ${esc(SITE.areaWordPlural)} (الأضعف أولاً)</h2>
+    <table><thead><tr><th>${esc(SITE.areaWord)}</th><th>الصف</th><th>الإجابات</th><th>النسبة</th><th>التقييم</th></tr></thead><tbody>
+    ${rows.map(r=>{const [c,t]=rate(r);return `<tr><td>${esc(TOPICS[r.unit]||r.unit)}</td><td>${esc(r.grade)}</td><td>${r.answered}</td><td>${v(pc(r))}</td><td class="tag ${c}">${t}</td></tr>`;}).join("")}
+    </tbody></table>`:""}
+    ${signHTML()}
+  </article>`;
+}
+
+async function load(){
+  const sheets=$("sheets");
+  if(MODE==="summary"){
+    const d=await api("/api/admin/analytics"+(STAGE==="all"?"":"?stage="+encodeURIComponent(STAGE)));
+    document.title=`تقرير الطلاب - ${scopeName(STAGE)}`;
+    sheets.innerHTML=summarySheet(d);
+  }else if(MODE==="each"){
+    const {users}=await api("/api/admin/users");
+    const studs=users.filter(u=>u.role==="student"&&(STAGE==="all"||(u.stage||"")===STAGE));
+    document.title=`تقارير الطلاب - ${scopeName(STAGE)}`;
+    if(!studs.length){sheets.innerHTML=emptyHTML("لا يوجد طلاب في هذا النطاق","");return;}
+    const out=new Array(studs.length); let done=0, next=0;
+    const work=async()=>{while(next<studs.length){const i=next++;out[i]=await api("/api/admin/profile/"+studs[i].id);
+      $("hint").textContent=`جارٍ تجهيز التقارير… ${++done} من ${studs.length}`;}};
+    await Promise.all([work(),work(),work(),work()]);
+    sheets.innerHTML=out.map(studentSheet).join("");
+  }else{
+    const p=await api(ID?"/api/admin/profile/"+encodeURIComponent(ID):"/api/profile/me");
+    document.title=`تقرير ${p.student.full_name}`;
+    sheets.innerHTML=studentSheet(p);
+  }
+  $("hint").textContent="لتنزيل الملف: اضغط «تنزيل PDF» ثم اختر «حفظ بصيغة PDF» (Save as PDF) في نافذة الطباعة.";
+  $("printBtn").disabled=false;
+  if(P.get("print")==="1")setTimeout(()=>window.print(),400);
+}
+
+(async()=>{
+  try{
+    const me=await boot("report");
+    const staff=me.role!=="student";
+    if((MODE||ID)&&!staff){location.href="/report.html";return;}
+    $("backLink").href=staff?(ID?"/profile.html?id="+encodeURIComponent(ID):"/dashboard.html"):"/profile.html";
+    $("backLink").innerHTML=`${icon("back",16,"mirror")}<span>رجوع</span>`;
+    $("printBtn").innerHTML=`${icon("download",18)}<span>تنزيل PDF</span>`;
+    $("printBtn").onclick=()=>window.print();
+  }catch(e){bootError(e);return;}
+  withStates($("sheets"),load,"جارٍ تجهيز التقرير…");
+})();
+</script>
+</body>
+</html>

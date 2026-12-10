@@ -67,6 +67,9 @@ async function staffAnalytics(title,sub){
       <select id="ast" aria-label="المرحلة"><option value="all">كل المراحل</option>${STAGES.map(s=>`<option ${s===AQ.stage?"selected":""}>${s}</option>`).join("")}<option value="" ${AQ.stage===""?"selected":""}>مرحلة غير محددة</option></select>
       <select id="asu" aria-label="الطالب"><option value="">كل طلاب النطاق (${studs.length})</option>${studs.map(u=>`<option value="${u.id}" ${String(u.id)===AQ.user?"selected":""}>${esc(u.full_name)}${u.class_name?" · "+esc(u.class_name):""}</option>`).join("")}</select>
       ${AQ.user?`<button class="ghost" id="aback" type="button">${icon("back",16,"mirror")}<span>رجوع للنطاق</span></button><a class="ghost" href="/profile.html?id=${AQ.user}">${icon("user",16)}<span>الملف والإنجازات</span></a>`:""}
+      ${AQ.user?`<a class="btn" href="/report.html?id=${AQ.user}" target="_blank" rel="noopener">${icon("download",18)}<span>تقرير الطالب PDF</span></a>`
+        :studs.length?`<a class="btn" href="/report.html?mode=summary&stage=${encodeURIComponent(AQ.stage)}" target="_blank" rel="noopener">${icon("download",18)}<span>تقرير ملخّص PDF</span></a>
+        <a class="btn" href="/report.html?mode=each&stage=${encodeURIComponent(AQ.stage)}" target="_blank" rel="noopener">${icon("download",18)}<span>تقارير الطلاب فردية PDF</span></a>`:""}
     </div>
     ${studs.length||AQ.user?renderAnalytics(d,{scope:AQ.user?"student":"group"}):emptyHTML("لا يوجد طلاب في هذا النطاق","أضف حسابات الطلاب من «المستخدمون»، أو دعهم ينشئون حساباتهم من صفحة الدخول.")}`;
   $("ast").onchange=e=>{AQ.stage=e.target.value;AQ.user="";show();};
@@ -156,9 +159,13 @@ async function staffResults(title,sub){
 }
 
 // ---------- users ----------
+let UQ={q:"",role:"all",stage:"all"}, USEL=new Set();
 async function staffUsers(title,sub){
   const {users}=await api("/api/admin/users");
   const admin=ME.role==="admin";
+  const canManage=u=>u.id!==ME.id&&(admin||u.role==="student");
+  const byId=new Map(users.map(u=>[u.id,u]));
+  for(const id of [...USEL])if(!byId.has(id)||!canManage(byId.get(id)))USEL.delete(id);
   $("pane").innerHTML=`${head(title,sub)}
   <form class="panel" id="add" novalidate><h3>إضافة مستخدم</h3><div class="grid2">
     <div class="field"><label for="u-name">الاسم الكامل</label><input id="u-name" name="full_name" required maxlength="80"></div>
@@ -169,12 +176,14 @@ async function staffUsers(title,sub){
     <div class="field"><label for="u-stage">المرحلة</label><select id="u-stage" name="stage"><option value="">—</option>${STAGES.map(s=>`<option>${s}</option>`).join("")}</select></div>
     <div class="field"><label for="u-role">الصلاحية</label><select id="u-role" name="role"><option value="student">طالب</option>${admin?'<option value="teacher">معلم</option><option value="admin">مدير النظام</option>':""}</select></div>
   </div><div class="msg" id="addMsg" role="alert"></div><div class="row"><button class="primary" type="submit" id="addBtn">إضافة المستخدم</button></div></form>
-  <div class="tbl"><table><thead><tr><th>الاسم</th><th>المستخدم</th><th>المدرسة</th><th>المرحلة</th><th>الصف</th><th>الصلاحية</th><th>الاختبارات</th><th>أفضل نسبة</th><th>الإنجازات</th><th><span class="sr">إجراءات</span></th></tr></thead><tbody>
-  ${users.map(u=>`<tr><td>${u.role==="student"?`<a class="link" href="/profile.html?id=${u.id}"><bdi>${esc(u.full_name)}</bdi></a>`:`<bdi>${esc(u.full_name)}</bdi>`}</td><td><bdi dir="ltr">${esc(u.username)}</bdi></td><td>${esc(u.school||"—")}</td>
-    <td>${u.role==="student"&&u.id!==ME.id?`<select class="mini" data-stage="${u.id}" aria-label="مرحلة ${esc(u.full_name)}"><option value="">—</option>${STAGES.map(s=>`<option ${s===u.stage?"selected":""}>${s}</option>`).join("")}</select>`:esc(u.stage||"—")}</td><td>${esc(u.class_name||"—")}</td><td>${ROLES[u.role]}</td>
-    <td>${u.attempts}</td><td>${u.best==null?"—":u.best+"%"}</td><td>${u.role==="student"?`<span class="status">${icon("trophy",16)}${u.badges}</span>`:"—"}</td>
-    <td style="white-space:nowrap">${u.id!==ME.id&&(admin||u.role==="student")?`<button class="mini" data-pw="${u.id}">كلمة المرور</button> <button class="mini danger" data-del="${u.id}">حذف</button>`:""}</td></tr>`).join("")}
-  </tbody></table></div>`;
+  <div class="tools" role="group" aria-label="بحث وتصفية المستخدمين">
+    <input id="uq" type="search" placeholder="ابحث بالاسم أو اسم المستخدم" value="${esc(UQ.q)}" aria-label="بحث">
+    <select id="urole" aria-label="الصلاحية"><option value="all">كل الصلاحيات</option>${Object.entries(ROLES).map(([k,t])=>`<option value="${k}" ${k===UQ.role?"selected":""}>${t}</option>`).join("")}</select>
+    <select id="ustage" aria-label="المرحلة"><option value="all">كل المراحل</option>${STAGES.map(s=>`<option ${s===UQ.stage?"selected":""}>${s}</option>`).join("")}<option value="" ${UQ.stage===""?"selected":""}>غير محددة</option></select>
+    <button class="danger" id="bulkDel" type="button" disabled>حذف المحدد</button>
+  </div>
+  <p class="dim" id="ucount" aria-live="polite"></p>
+  <div class="tbl"><table><thead><tr><th><input type="checkbox" id="uall" aria-label="تحديد كل المعروضين"></th><th>الاسم</th><th>الإجراءات</th><th>المستخدم</th><th>المدرسة</th><th>المرحلة</th><th>الصف</th><th>الصلاحية</th><th>الاختبارات</th><th>أفضل نسبة</th><th>الإنجازات</th></tr></thead><tbody id="ulist"></tbody></table></div>`;
   const f=$("add");
   f.onsubmit=async e=>{e.preventDefault();
     const fd=Object.fromEntries(new FormData(f));
@@ -184,12 +193,51 @@ async function staffUsers(title,sub){
       catch(err){fail($("addMsg"),err.message);}
     });};
   const note=(ok,msg)=>toast(`<span class="toast-ic">${icon(ok?"check":"alert",20)}</span><div><b>${esc(msg)}</b></div>`);
-  $("pane").querySelectorAll("[data-stage]").forEach(sel=>sel.onchange=async()=>{
-    try{await api("/api/admin/users/"+sel.dataset.stage,{method:"PATCH",body:JSON.stringify({stage:sel.value})});note(true,"تم حفظ المرحلة");}catch(err){note(false,err.message);}});
-  $("pane").querySelectorAll("[data-pw]").forEach(b=>b.onclick=async()=>{const p=prompt("كلمة المرور الجديدة (6 أحرف على الأقل):");if(!p)return;
-    try{await api("/api/admin/users/"+b.dataset.pw,{method:"PATCH",body:JSON.stringify({password:p})});note(true,"تم تغيير كلمة المرور");}catch(err){note(false,err.message);}});
-  $("pane").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{if(!confirm("حذف المستخدم وكل درجاته؟ لا يمكن التراجع."))return;
-    try{await api("/api/admin/users/"+b.dataset.del,{method:"DELETE"});show();}catch(err){note(false,err.message);}});
+  const visible=()=>{const q=UQ.q.trim().toLowerCase();
+    return users.filter(u=>(UQ.role==="all"||u.role===UQ.role)&&(UQ.stage==="all"||(u.stage||"")===UQ.stage)
+      &&(!q||u.full_name.toLowerCase().includes(q)||u.username.toLowerCase().includes(q)));};
+  const paintSel=()=>{
+    const vis=visible().filter(canManage), n=USEL.size;
+    $("bulkDel").disabled=!n;
+    $("bulkDel").innerHTML=`<span>حذف المحدد${n?` (${n})`:""}</span>`;
+    const all=$("uall"), k=vis.filter(u=>USEL.has(u.id)).length;
+    all.disabled=!vis.length; all.checked=!!vis.length&&k===vis.length; all.indeterminate=k>0&&k<vis.length;
+  };
+  const draw=()=>{
+    const rows=visible();
+    $("ucount").textContent=`${rows.length} من ${users.length} مستخدم`;
+    $("ulist").innerHTML=rows.length?rows.map(u=>`<tr${USEL.has(u.id)?' class="sel"':""}>
+      <td>${canManage(u)?`<input type="checkbox" data-sel="${u.id}" ${USEL.has(u.id)?"checked":""} aria-label="تحديد ${esc(u.full_name)}">`:""}</td>
+      <td>${u.role==="student"?`<a class="link" href="/profile.html?id=${u.id}"><bdi>${esc(u.full_name)}</bdi></a>`:`<bdi>${esc(u.full_name)}</bdi>`}</td>
+      <td style="white-space:nowrap">${u.role==="student"?`<a class="mini" href="/report.html?id=${u.id}" target="_blank" rel="noopener">تقرير PDF</a> `:""}${canManage(u)?`<button class="mini" data-pw="${u.id}">كلمة المرور</button> <button class="mini danger" data-del="${u.id}">حذف</button>`:""}</td><td><bdi dir="ltr">${esc(u.username)}</bdi></td><td>${esc(u.school||"—")}</td>
+      <td>${u.role==="student"&&u.id!==ME.id?`<select class="mini" data-stage="${u.id}" aria-label="مرحلة ${esc(u.full_name)}"><option value="">—</option>${STAGES.map(s=>`<option ${s===u.stage?"selected":""}>${s}</option>`).join("")}</select>`:esc(u.stage||"—")}</td><td>${esc(u.class_name||"—")}</td><td>${ROLES[u.role]}</td>
+      <td>${u.attempts}</td><td>${u.best==null?"—":u.best+"%"}</td><td>${u.role==="student"?`<span class="status">${icon("trophy",16)}${u.badges}</span>`:"—"}</td>
+</tr>`).join("")
+      :`<tr><td colspan="11" class="dim">لا يوجد مستخدمون مطابقون.</td></tr>`;
+    paintSel();
+    $("ulist").querySelectorAll("[data-sel]").forEach(c=>c.onchange=()=>{const id=+c.dataset.sel;c.checked?USEL.add(id):USEL.delete(id);c.closest("tr").classList.toggle("sel",c.checked);paintSel();});
+    $("ulist").querySelectorAll("[data-stage]").forEach(sel=>sel.onchange=async()=>{
+      try{await api("/api/admin/users/"+sel.dataset.stage,{method:"PATCH",body:JSON.stringify({stage:sel.value})});byId.get(+sel.dataset.stage).stage=sel.value||null;note(true,"تم حفظ المرحلة");}catch(err){note(false,err.message);}});
+    $("ulist").querySelectorAll("[data-pw]").forEach(b=>b.onclick=async()=>{const p=prompt("كلمة المرور الجديدة (6 أحرف على الأقل):");if(!p)return;
+      try{await api("/api/admin/users/"+b.dataset.pw,{method:"PATCH",body:JSON.stringify({password:p})});note(true,"تم تغيير كلمة المرور");}catch(err){note(false,err.message);}});
+    $("ulist").querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const u=byId.get(+b.dataset.del);
+      if(!confirm(`حذف «${u.full_name}» وكل درجاته وإنجازاته؟ لا يمكن التراجع.`))return;
+      await pending(b,"",async()=>{try{await api("/api/admin/users/"+u.id,{method:"DELETE"});USEL.delete(u.id);note(true,"تم حذف المستخدم");show();}catch(err){note(false,err.message);}});});
+  };
+  $("uq").oninput=e=>{UQ.q=e.target.value;draw();};
+  $("urole").onchange=e=>{UQ.role=e.target.value;draw();};
+  $("ustage").onchange=e=>{UQ.stage=e.target.value;draw();};
+  $("uall").onchange=e=>{visible().filter(canManage).forEach(u=>e.target.checked?USEL.add(u.id):USEL.delete(u.id));draw();};
+  $("bulkDel").onclick=async()=>{
+    const pick=[...USEL].map(id=>byId.get(id)).filter(Boolean); if(!pick.length)return;
+    const names=pick.slice(0,8).map(u=>"• "+u.full_name).join("\n")+(pick.length>8?`\n… و${pick.length-8} آخرين`:"");
+    if(!confirm(`حذف ${pick.length} من المستخدمين مع كل درجاتهم وإنجازاتهم؟ لا يمكن التراجع.\n\n${names}`))return;
+    await pending($("bulkDel"),"جارٍ الحذف…",async()=>{
+      try{const r=await api("/api/admin/users/bulk-delete",{method:"POST",body:JSON.stringify({ids:pick.map(u=>u.id)})});
+        USEL.clear();note(true,`تم حذف ${r.deleted} من المستخدمين${r.skipped?` (تُخطّي ${r.skipped} لا تملك صلاحية حذفهم)`:""}`);show();}
+      catch(err){note(false,err.message);}
+    });};
+  draw();
 }
 
 // ---------- attempts saved before accounts existed (physics site only) ----------

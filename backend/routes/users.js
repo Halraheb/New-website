@@ -53,6 +53,18 @@ router.patch("/admin/users/:id", auth, staffOnly, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Delete several users at once. The same rules as the single delete apply to each one:
+// never your own account, and teachers may only delete students. Others are skipped, not refused.
+router.post("/admin/users/bulk-delete", auth, staffOnly, wrap(async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map((x) => parseInt(x, 10)).filter((x) => x > 0))].slice(0, 1000);
+  if (!ids.length) return res.status(400).json({ error: "لم يُحدَّد أي مستخدم" });
+  const { rows } = await pool.query(
+    `DELETE FROM users WHERE id = ANY($1::int[]) AND id <> $2 AND ($3 OR role = 'student') RETURNING id`,
+    [ids, req.user.id, req.user.role === "admin"]
+  );
+  res.json({ deleted: rows.length, skipped: ids.length - rows.length });
+}));
+
 router.delete("/admin/users/:id", auth, staffOnly, wrap(async (req, res) => {
   const t = await manageable(req, res); if (!t) return;
   await pool.query("DELETE FROM users WHERE id = $1", [t.id]);
