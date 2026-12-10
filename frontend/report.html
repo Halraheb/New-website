@@ -39,7 +39,14 @@
 .sign{display:flex;justify-content:space-between;margin-top:28px;font-size:13px;break-inside:avoid}
 .sign div{min-width:200px}.sign i{display:block;border-bottom:1px dotted #55617A;height:26px}
 .gen{color:#55617A;font-size:11px;margin-top:14px;text-align:left}
-@media (max-width:640px){.info{grid-template-columns:1fr 1fr}.kp{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.sheet{padding:18px 14px}}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.charts figure,.chartbox{margin:0;border:1px solid #DCE2EB;border-radius:8px;padding:8px 10px;break-inside:avoid;page-break-inside:avoid}
+.charts figcaption,.chartbox figcaption{font-size:12.5px;font-weight:600;color:#14203A;margin-bottom:4px}
+.chartbox{margin:6px 0 10px}
+.c3{display:block;width:100%;height:auto}
+.legend3{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#55617A;margin-top:4px}
+.legend3 i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+@media (max-width:640px){.charts{grid-template-columns:1fr}.info{grid-template-columns:1fr 1fr}.kp{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.sheet{padding:18px 14px}}
 @page{size:A4;margin:12mm}
 @media print{
   html,body{background:#fff!important}
@@ -47,6 +54,7 @@
   .sheets{margin:0;padding:0;max-width:none;gap:0}
   .sheet{border:0;border-radius:0;padding:0;break-after:page}
   .sheet:last-child{break-after:auto}
+  .charts{grid-template-columns:1fr 1fr}
   .info{grid-template-columns:repeat(3,1fr)}.kp{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1fr 1fr}
 }
 </style>
@@ -63,6 +71,7 @@
 <script src="/common.js"></script>
 <script src="/questions.js"></script>
 <script src="/analytics.js"></script>
+<script src="/charts3d.js"></script>
 <script>
 // ?id=N          one student's report (staff)
 // (no params)    the signed-in student's own report
@@ -88,6 +97,32 @@ function unitRows(byUnit){
   return grades.flatMap(g=>GRADES[g].units.map(k=>({grade:GRADES[g].name,...(seen.get(k)||{unit:k,answered:0,correct:0})})))
     .sort((a,b)=>(!a.answered)-(!b.answered)||pc(a)-pc(b));
 }
+
+// ---------- الرسوم البيانية ثلاثية الأبعاد (charts3d.js) ----------
+const BAND={s:"#17844B",m:"#D08C0B",w:"#C23B2E",n:"#9AA3B2"};
+const bandLegend=`<div class="legend3"><span><i style="background:${BAND.s}"></i>قوي ≥ ${STRONG}%</span><span><i style="background:${BAND.m}"></i>متوسط</span><span><i style="background:${BAND.w}"></i>ضعيف &lt; ${WEAK}%</span><span><i style="background:${BAND.n}"></i>بيانات قليلة</span></div>`;
+const barsBox=(title,rows)=>`<figure class="chartbox"><figcaption>${esc(title)}</figcaption>${C3.bars3d(rows.map(r=>({label:r.label,sub:r.sub,value:r.answered?pc(r):null,color:BAND[rate(r)[0]]})),{title})}${bandLegend}</figure>`;
+const shortDay=d=>{d=new Date(d);return d.getDate()+"/"+(d.getMonth()+1);};
+function studentCharts(st,recent){
+  const wrong=st.answered-st.correct;
+  const last=recent.slice(0,8).reverse();
+  return `<h2>الرسوم البيانية</h2><div class="charts">
+    <figure><figcaption>الإجابات الصحيحة والخاطئة</figcaption>${C3.donut3d([{label:"صحيحة",value:st.correct,color:"#17844B"},{label:"خاطئة",value:wrong,color:"#C23B2E"}],
+      {center:st.answered?Math.round(st.correct/st.answered*100)+"%":"—",caption:"دقة الإجابة"})}</figure>
+    <figure><figcaption>درجات آخر ${last.length} اختبارات (من الأقدم إلى الأحدث)</figcaption>${C3.columns3d(last.map(r=>({label:shortDay(r.created_at),value:r.percent})),{color:"#1F3A68",title:"درجات آخر الاختبارات"})}</figure>
+  </div>`;
+}
+function classCharts(studs,byStage){
+  const tested=studs.filter(s=>s.attempts), cnt=f=>tested.filter(f).length;
+  const parts=[{label:"قوي",value:cnt(s=>s.avg_percent>=STRONG),color:BAND.s},{label:"متوسط",value:cnt(s=>s.avg_percent>=WEAK&&s.avg_percent<STRONG),color:BAND.m},
+    {label:"يحتاج دعماً",value:cnt(s=>s.avg_percent<WEAK),color:BAND.w},{label:"لم يختبر",value:studs.length-tested.length,color:BAND.n}];
+  const st=(byStage||[]).filter(r=>r.answered);
+  return `<h2>الرسوم البيانية</h2><div class="charts">
+    <figure><figcaption>توزيع الطلاب حسب متوسط الدرجة</figcaption>${C3.donut3d(parts,{center:String(studs.length),caption:"طالباً"})}</figure>
+    ${st.length>1?`<figure><figcaption>دقة الإجابة حسب المرحلة</figcaption>${C3.columns3d(st.map(r=>({label:r.stage||"غير محددة",value:pc(r)})),{color:"#1F3A68",title:"دقة الإجابة حسب المرحلة",rtl:true})}</figure>`:""}
+  </div>`;
+}
+const unitBars=rows=>rows.length?barsBox(`نسبة الإجابات الصحيحة في كل ${SITE.areaWord}`,rows.map(r=>({...r,label:TOPICS[r.unit]||r.unit,sub:r.grade}))):"";
 
 function studentSheet(p){
   const s=p.student, st=p.stats, an=p.analytics, rows=unitRows(an.byUnit);
@@ -116,13 +151,15 @@ function studentSheet(p){
       <div><span>الإنجازات</span><b>${earned.length} <small>من ${p.achievements.length}</small></b></div>
       <div><span>أطول سلسلة أيام</span><b>${st.streak}</b></div>
     </div>
-    ${st.attempts?`<h2>نقاط القوة والضعف</h2>
+    ${st.attempts?`${studentCharts(st,p.recent)}
+    <h2>نقاط القوة والضعف</h2>
     <div class="two">
       <section><h3 class="tag s">▲ نقاط القوة</h3>${strong.length?`<ul>${strong.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} تجاوز فيها ${STRONG}% بعد.</p>`}</section>
       <section><h3 class="tag w">▼ نقاط الضعف</h3>${weak.length?`<ul>${weak.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} أقل من ${WEAK}%.</p>`}</section>
     </div>
     ${weak.length?`<p><b>التوصية:</b> مراجعة ${weak.slice(0,3).map(r=>esc(TOPICS[r.unit]||r.unit)).join("، ")}، ثم إعادة اختبار فيها.</p>`:""}
     <h2>الأداء في ${esc(SITE.areaWordPlural)}</h2>
+    ${unitBars(rows.filter(r=>r.answered))}
     <table><thead><tr><th>${esc(SITE.areaWord)}</th><th>الصف</th><th>الإجابات</th><th>الصحيحة</th><th>النسبة</th><th>التقييم</th></tr></thead><tbody>
     ${rows.map(r=>{const [c,t]=rate(r);return `<tr><td>${esc(TOPICS[r.unit]||r.unit)}</td><td>${esc(r.grade)}</td><td>${r.answered}</td><td>${r.correct}</td><td>${v(pc(r))}</td><td class="tag ${c}">${t}</td></tr>`;}).join("")}
     </tbody></table>
@@ -145,11 +182,13 @@ function summarySheet(d){
       <div><span>متوسط الدرجات</span><b>${v(k.avg_percent)}</b></div>
       <div><span>طلاب لم يختبروا</span><b>${studs.filter(s=>!s.attempts).length}</b></div>
     </div>
+    ${studs.length?classCharts(studs,d.byStage):""}
     <h2>ترتيب الطلاب</h2>
     ${studs.length?`<table><thead><tr><th>#</th><th>الطالب</th><th>المرحلة</th><th>الشعبة</th><th>الاختبارات</th><th>متوسط الدرجة</th><th>دقة الإجابة</th><th>الإنجازات</th></tr></thead><tbody>
     ${studs.map((s,i)=>`<tr><td>${s.attempts?i+1:"—"}</td><td><bdi>${esc(s.full_name)}</bdi></td><td>${esc(s.stage||"—")}</td><td>${esc(s.class_name||"—")}</td><td>${s.attempts}</td><td>${v(s.avg_percent)}</td><td>${v(pc(s))}</td><td>${s.badges}</td></tr>`).join("")}
     </tbody></table>`:`<p class="note">لا يوجد طلاب في هذا النطاق.</p>`}
     ${rows.length?`<h2>الأداء في ${esc(SITE.areaWordPlural)} (الأضعف أولاً)</h2>
+    ${unitBars(rows)}
     <table><thead><tr><th>${esc(SITE.areaWord)}</th><th>الصف</th><th>الإجابات</th><th>النسبة</th><th>التقييم</th></tr></thead><tbody>
     ${rows.map(r=>{const [c,t]=rate(r);return `<tr><td>${esc(TOPICS[r.unit]||r.unit)}</td><td>${esc(r.grade)}</td><td>${r.answered}</td><td>${v(pc(r))}</td><td class="tag ${c}">${t}</td></tr>`;}).join("")}
     </tbody></table>`:""}
