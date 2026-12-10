@@ -67,8 +67,7 @@ async function load(){
   const p=await api(ID?"/api/admin/profile/"+encodeURIComponent(ID):"/api/profile/me");
   document.title=`${p.student.full_name} · ${SITE.name}`;
   const fresh=!p.stats.attempts;
-  $("view").innerHTML=`<div class="row" style="justify-content:space-between">${ID?`<a class="ghost" href="/dashboard.html">${icon("back",16,"mirror")}<span>لوحة المعلم</span></a>`:"<span></span>"}
-      <a class="btn" href="/report.html${ID?"?id="+encodeURIComponent(ID):""}" target="_blank" rel="noopener">${icon("download",18)}<span>تنزيل التقرير PDF</span></a></div>
+  $("view").innerHTML=`<div class="row" style="justify-content:space-between">${ID?`<a class="ghost" href="/dashboard.html">${icon("back",16,"mirror")}<span>لوحة المعلم</span></a>`:"<span></span>"}</div>
     ${heroHTML(p)}
     ${statsHTML(p.stats)}
     ${fresh?emptyHTML(ID?"لم يُنهِ هذا الطالب أي اختبار فردي بعد":"ابدأ أول اختبار",

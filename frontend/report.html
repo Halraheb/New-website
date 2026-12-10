@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تقرير الطالب</title>
+<title>التقرير الشامل للطلاب</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/shell.css">
@@ -14,7 +14,7 @@
 .rp-bar{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 16px}
 .rp-bar .in{max-width:900px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .rp-bar p{margin:0;color:var(--muted);font-size:14px;flex:1 1 260px}
-.sheets{max-width:900px;margin:20px auto;padding:0 16px;display:grid;gap:20px}
+.sheets{max-width:900px;margin:20px auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
 .sheet{background:#fff;color:#14203A;border:1px solid var(--border);border-radius:12px;padding:28px 30px;font:14px/1.7 var(--body)}
 .sheet h1,.sheet h2,.sheet h3{font-family:var(--display);margin:0;color:#14203A}
 .sheet h1{font-size:22px}.sheet h2{font-size:16px;margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid #1F3A68;break-after:avoid;page-break-after:avoid}
@@ -37,7 +37,7 @@
 .tag{font-weight:600;white-space:nowrap}.tag.s{color:#17844B}.tag.m{color:#966000}.tag.w{color:#C23B2E}.tag.n{color:#55617A}
 .note{color:#55617A;font-size:12px;margin-top:6px}
 .sign{display:flex;justify-content:space-between;margin-top:28px;font-size:13px;break-inside:avoid}
-.sign div{min-width:200px}.sign i{display:block;border-bottom:1px dotted #55617A;height:26px}
+.sign{gap:16px}.sign div{flex:0 1 200px;min-width:0}.sign i{display:block;border-bottom:1px dotted #55617A;height:26px}
 .gen{color:#55617A;font-size:11px;margin-top:14px;text-align:left}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
 .charts figure,.chartbox{margin:0;border:1px solid #DCE2EB;border-radius:8px;padding:8px 10px;break-inside:avoid;page-break-inside:avoid}
@@ -46,6 +46,7 @@
 .c3{display:block;width:100%;height:auto}
 .legend3{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:#55617A;margin-top:4px}
 .legend3 i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:5px;vertical-align:-1px}
+@media screen and (max-width:640px){.sheet table{display:block;min-width:0;max-width:100%;overflow-x:auto;white-space:nowrap}}
 @media (max-width:640px){.charts{grid-template-columns:1fr}.info{grid-template-columns:1fr 1fr}.kp{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.sheet{padding:18px 14px}}
 @page{size:A4;margin:12mm}
 @media print{
@@ -73,11 +74,8 @@
 <script src="/analytics.js"></script>
 <script src="/charts3d.js"></script>
 <script>
-// ?id=N          one student's report (staff)
-// (no params)    the signed-in student's own report
-// ?mode=summary&stage=S   one-page summary of every student in a stage ("all" = whole school)
-// ?mode=each&stage=S      one page per student in a stage
-const P=new URLSearchParams(location.search), MODE=P.get("mode"), STAGE=P.get("stage")??"all", ID=P.get("id");
+// التقرير الشامل لجميع الطلاب (للمعلم والمدير فقط): ?stage=S لمرحلة واحدة، وبدونها جميع المراحل.
+const P=new URLSearchParams(location.search), STAGE=P.get("stage")??"all";
 const pc=r=>r.answered?Math.round(r.correct/r.answered*100):null;
 const rate=r=>r.answered<MIN_ANSWERS?["n","بيانات قليلة"]:pc(r)>=STRONG?["s","قوي"]:pc(r)>=WEAK?["m","متوسط"]:["w","ضعيف"];
 const v=x=>x==null?"—":x+"%";
@@ -103,15 +101,6 @@ const BAND={s:"#17844B",m:"#D08C0B",w:"#C23B2E",n:"#9AA3B2"};
 const bandLegend=`<div class="legend3"><span><i style="background:${BAND.s}"></i>قوي ≥ ${STRONG}%</span><span><i style="background:${BAND.m}"></i>متوسط</span><span><i style="background:${BAND.w}"></i>ضعيف &lt; ${WEAK}%</span><span><i style="background:${BAND.n}"></i>بيانات قليلة</span></div>`;
 const barsBox=(title,rows)=>`<figure class="chartbox"><figcaption>${esc(title)}</figcaption>${C3.bars3d(rows.map(r=>({label:r.label,sub:r.sub,value:r.answered?pc(r):null,color:BAND[rate(r)[0]]})),{title})}${bandLegend}</figure>`;
 const shortDay=d=>{d=new Date(d);return d.getDate()+"/"+(d.getMonth()+1);};
-function studentCharts(st,recent){
-  const wrong=st.answered-st.correct;
-  const last=recent.slice(0,8).reverse();
-  return `<h2>الرسوم البيانية</h2><div class="charts">
-    <figure><figcaption>الإجابات الصحيحة والخاطئة</figcaption>${C3.donut3d([{label:"صحيحة",value:st.correct,color:"#17844B"},{label:"خاطئة",value:wrong,color:"#C23B2E"}],
-      {center:st.answered?Math.round(st.correct/st.answered*100)+"%":"—",caption:"دقة الإجابة"})}</figure>
-    <figure><figcaption>درجات آخر ${last.length} اختبارات (من الأقدم إلى الأحدث)</figcaption>${C3.columns3d(last.map(r=>({label:shortDay(r.created_at),value:r.percent})),{color:"#1F3A68",title:"درجات آخر الاختبارات"})}</figure>
-  </div>`;
-}
 function classCharts(studs,byStage){
   const tested=studs.filter(s=>s.attempts), cnt=f=>tested.filter(f).length;
   const parts=[{label:"قوي",value:cnt(s=>s.avg_percent>=STRONG),color:BAND.s},{label:"متوسط",value:cnt(s=>s.avg_percent>=WEAK&&s.avg_percent<STRONG),color:BAND.m},
@@ -124,58 +113,25 @@ function classCharts(studs,byStage){
 }
 const unitBars=rows=>rows.length?barsBox(`نسبة الإجابات الصحيحة في كل ${SITE.areaWord}`,rows.map(r=>({...r,label:TOPICS[r.unit]||r.unit,sub:r.grade}))):"";
 
-function studentSheet(p){
-  const s=p.student, st=p.stats, an=p.analytics, rows=unitRows(an.byUnit);
-  const rated=rows.filter(r=>r.answered>=MIN_ANSWERS);
-  const strong=rated.filter(r=>pc(r)>=STRONG).sort((a,b)=>pc(b)-pc(a)), weak=rated.filter(r=>pc(r)<WEAK);
-  const earned=p.achievements.filter(a=>a.earned_at);
-  const li=r=>`<li>${esc(TOPICS[r.unit]||r.unit)} — <b><bdi dir="ltr">${pc(r)}%</bdi></b></li>`;
-  return `<article class="sheet">
-    ${headHTML("تقرير أداء الطالب",SITE.areaIntro)}
-    <div class="info">
-      <div><span>الاسم: </span><b><bdi>${esc(s.full_name)}</bdi></b></div>
-      <div><span>المدرسة: </span>${esc(s.school||SITE.school)}</div>
-      <div><span>المرحلة: </span>${esc(s.stage||"—")}${s.class_name?` · الشعبة ${esc(s.class_name)}`:""}</div>
-      <div><span>اسم المستخدم: </span><bdi dir="ltr">${esc(s.username)}</bdi></div>
-      <div><span>المستوى: </span>${p.level.number} · ${esc(p.level.title)}</div>
-      <div><span>عضو منذ: </span>${esc(fmtDay(s.created_at))}</div>
-    </div>
-    <h2>ملخص الأداء</h2>
-    <div class="kp">
-      <div><span>الاختبارات المنجزة</span><b>${st.attempts}</b></div>
-      <div><span>متوسط الدرجة</span><b>${v(st.avg)}</b></div>
-      <div><span>أفضل درجة</span><b>${v(st.best)}</b></div>
-      <div><span>آخر درجة</span><b>${v(st.last)}</b></div>
-      <div><span>الإجابات الصحيحة</span><b>${st.correct} <small>من ${st.answered}</small></b></div>
-      <div><span>دقة الإجابة</span><b>${st.answered?Math.round(st.correct/st.answered*100)+"%":"—"}</b></div>
-      <div><span>الإنجازات</span><b>${earned.length} <small>من ${p.achievements.length}</small></b></div>
-      <div><span>أطول سلسلة أيام</span><b>${st.streak}</b></div>
-    </div>
-    ${st.attempts?`${studentCharts(st,p.recent)}
-    <h2>نقاط القوة والضعف</h2>
-    <div class="two">
-      <section><h3 class="tag s">▲ نقاط القوة</h3>${strong.length?`<ul>${strong.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} تجاوز فيها ${STRONG}% بعد.</p>`}</section>
-      <section><h3 class="tag w">▼ نقاط الضعف</h3>${weak.length?`<ul>${weak.map(li).join("")}</ul>`:`<p class="note">لا توجد ${esc(SITE.areaWord)} أقل من ${WEAK}%.</p>`}</section>
-    </div>
-    ${weak.length?`<p><b>التوصية:</b> مراجعة ${weak.slice(0,3).map(r=>esc(TOPICS[r.unit]||r.unit)).join("، ")}، ثم إعادة اختبار فيها.</p>`:""}
-    <h2>الأداء في ${esc(SITE.areaWordPlural)}</h2>
-    ${unitBars(rows.filter(r=>r.answered))}
-    <table><thead><tr><th>${esc(SITE.areaWord)}</th><th>الصف</th><th>الإجابات</th><th>الصحيحة</th><th>النسبة</th><th>التقييم</th></tr></thead><tbody>
-    ${rows.map(r=>{const [c,t]=rate(r);return `<tr><td>${esc(TOPICS[r.unit]||r.unit)}</td><td>${esc(r.grade)}</td><td>${r.answered}</td><td>${r.correct}</td><td>${v(pc(r))}</td><td class="tag ${c}">${t}</td></tr>`;}).join("")}
-    </tbody></table>
-    <p class="note">يُحكم على ${esc(SITE.areaWord)} بعد ${MIN_ANSWERS} إجابات على الأقل · قوي ≥ ${STRONG}% · ضعيف أقل من ${WEAK}%</p>
-    ${p.recent.length?`<h2>آخر الاختبارات</h2><table><thead><tr><th>التاريخ</th><th>الدرجة</th><th>النسبة</th><th>${esc(SITE.scopeHeader)}</th></tr></thead><tbody>
-      ${p.recent.slice(0,10).map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${r.score} من ${r.total}</td><td>${r.percent}%</td><td>${esc(SITE.scopeLabel(r))}</td></tr>`).join("")}</tbody></table>`:""}`
-    :`<p class="note" style="margin-top:16px">لم يُنهِ الطالب أي اختبار فردي بعد، لذلك لا توجد بيانات أداء.</p>`}
-    ${signHTML()}
-  </article>`;
+// المتفوقون ومن يحتاجون دعماً أو لم يختبروا بعد
+function followUp(studs){
+  const tested=studs.filter(s=>s.attempts);
+  if(!tested.length)return "";
+  const top=tested.filter(s=>s.avg_percent>=STRONG).slice(0,6), low=tested.filter(s=>s.avg_percent<WEAK).sort((a,b)=>a.avg_percent-b.avg_percent);
+  const none=studs.filter(s=>!s.attempts);
+  const li=s=>`<li><bdi>${esc(s.full_name)}</bdi>${s.stage?` <span class="note">(${esc(s.stage)})</span>`:""} — <b><bdi dir="ltr">${s.avg_percent}%</bdi></b></li>`;
+  return `<h2>متابعة الطلاب</h2><div class="two">
+    <section><h3 class="tag s">▲ الأعلى أداءً</h3>${top.length?`<ul>${top.map(li).join("")}</ul>`:`<p class="note">لا يوجد طالب متوسطه ${STRONG}% أو أكثر بعد.</p>`}</section>
+    <section><h3 class="tag w">▼ يحتاجون دعماً</h3>${low.length?`<ul>${low.map(li).join("")}</ul>`:`<p class="note">لا يوجد طالب متوسطه أقل من ${WEAK}%.</p>`}
+      ${none.length?`<p class="note">لم يختبروا بعد (${none.length}): ${none.map(s=>`<bdi>${esc(s.full_name)}</bdi>`).join("، ")}</p>`:""}</section>
+  </div>`;
 }
 
 function summarySheet(d){
   const k=d.kpi||{}, rows=unitRows(d.byUnit).filter(r=>r.answered);
   const studs=d.students;
   return `<article class="sheet">
-    ${headHTML("تقرير أداء الطلاب",`النطاق: ${scopeName(STAGE)} · عدد الطلاب: ${studs.length}`)}
+    ${headHTML("التقرير الشامل لأداء الطلاب",`النطاق: ${scopeName(STAGE)} · عدد الطلاب: ${studs.length}`)}
     <div class="kp">
       <div><span>عدد الطلاب</span><b>${k.students??studs.length}</b></div>
       <div><span>الاختبارات المنجزة</span><b>${k.attempts??0}</b></div>
@@ -183,6 +139,7 @@ function summarySheet(d){
       <div><span>طلاب لم يختبروا</span><b>${studs.filter(s=>!s.attempts).length}</b></div>
     </div>
     ${studs.length?classCharts(studs,d.byStage):""}
+    ${followUp(studs)}
     <h2>ترتيب الطلاب</h2>
     ${studs.length?`<table><thead><tr><th>#</th><th>الطالب</th><th>المرحلة</th><th>الشعبة</th><th>الاختبارات</th><th>متوسط الدرجة</th><th>دقة الإجابة</th><th>الإنجازات</th></tr></thead><tbody>
     ${studs.map((s,i)=>`<tr><td>${s.attempts?i+1:"—"}</td><td><bdi>${esc(s.full_name)}</bdi></td><td>${esc(s.stage||"—")}</td><td>${esc(s.class_name||"—")}</td><td>${s.attempts}</td><td>${v(s.avg_percent)}</td><td>${v(pc(s))}</td><td>${s.badges}</td></tr>`).join("")}
@@ -197,26 +154,9 @@ function summarySheet(d){
 }
 
 async function load(){
-  const sheets=$("sheets");
-  if(MODE==="summary"){
-    const d=await api("/api/admin/analytics"+(STAGE==="all"?"":"?stage="+encodeURIComponent(STAGE)));
-    document.title=`تقرير الطلاب - ${scopeName(STAGE)}`;
-    sheets.innerHTML=summarySheet(d);
-  }else if(MODE==="each"){
-    const {users}=await api("/api/admin/users");
-    const studs=users.filter(u=>u.role==="student"&&(STAGE==="all"||(u.stage||"")===STAGE));
-    document.title=`تقارير الطلاب - ${scopeName(STAGE)}`;
-    if(!studs.length){sheets.innerHTML=emptyHTML("لا يوجد طلاب في هذا النطاق","");return;}
-    const out=new Array(studs.length); let done=0, next=0;
-    const work=async()=>{while(next<studs.length){const i=next++;out[i]=await api("/api/admin/profile/"+studs[i].id);
-      $("hint").textContent=`جارٍ تجهيز التقارير… ${++done} من ${studs.length}`;}};
-    await Promise.all([work(),work(),work(),work()]);
-    sheets.innerHTML=out.map(studentSheet).join("");
-  }else{
-    const p=await api(ID?"/api/admin/profile/"+encodeURIComponent(ID):"/api/profile/me");
-    document.title=`تقرير ${p.student.full_name}`;
-    sheets.innerHTML=studentSheet(p);
-  }
+  const d=await api("/api/admin/analytics"+(STAGE==="all"?"":"?stage="+encodeURIComponent(STAGE)));
+  document.title=`التقرير الشامل - ${scopeName(STAGE)}`;
+  $("sheets").innerHTML=summarySheet(d);
   $("hint").textContent="لتنزيل الملف: اضغط «تنزيل PDF» ثم اختر «حفظ بصيغة PDF» (Save as PDF) في نافذة الطباعة.";
   $("printBtn").disabled=false;
   if(P.get("print")==="1")setTimeout(()=>window.print(),400);
@@ -225,9 +165,8 @@ async function load(){
 (async()=>{
   try{
     const me=await boot("report");
-    const staff=me.role!=="student";
-    if((MODE||ID)&&!staff){location.href="/report.html";return;}
-    $("backLink").href=staff?(ID?"/profile.html?id="+encodeURIComponent(ID):"/dashboard.html"):"/profile.html";
+    if(me.role==="student"){location.href="/profile.html";return;}
+    $("backLink").href="/dashboard.html";
     $("backLink").innerHTML=`${icon("back",16,"mirror")}<span>رجوع</span>`;
     $("printBtn").innerHTML=`${icon("download",18)}<span>تنزيل PDF</span>`;
     $("printBtn").onclick=()=>window.print();

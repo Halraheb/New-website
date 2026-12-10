@@ -67,9 +67,7 @@ async function staffAnalytics(title,sub){
       <select id="ast" aria-label="المرحلة"><option value="all">كل المراحل</option>${STAGES.map(s=>`<option ${s===AQ.stage?"selected":""}>${s}</option>`).join("")}<option value="" ${AQ.stage===""?"selected":""}>مرحلة غير محددة</option></select>
       <select id="asu" aria-label="الطالب"><option value="">كل طلاب النطاق (${studs.length})</option>${studs.map(u=>`<option value="${u.id}" ${String(u.id)===AQ.user?"selected":""}>${esc(u.full_name)}${u.class_name?" · "+esc(u.class_name):""}</option>`).join("")}</select>
       ${AQ.user?`<button class="ghost" id="aback" type="button">${icon("back",16,"mirror")}<span>رجوع للنطاق</span></button><a class="ghost" href="/profile.html?id=${AQ.user}">${icon("user",16)}<span>الملف والإنجازات</span></a>`:""}
-      ${AQ.user?`<a class="btn" href="/report.html?id=${AQ.user}" target="_blank" rel="noopener">${icon("download",18)}<span>تقرير الطالب PDF</span></a>`
-        :studs.length?`<a class="btn" href="/report.html?mode=summary&stage=${encodeURIComponent(AQ.stage)}" target="_blank" rel="noopener">${icon("download",18)}<span>تقرير ملخّص PDF</span></a>
-        <a class="btn" href="/report.html?mode=each&stage=${encodeURIComponent(AQ.stage)}" target="_blank" rel="noopener">${icon("download",18)}<span>تقارير الطلاب فردية PDF</span></a>`:""}
+      ${studs.length?`<a class="btn" href="/report.html?stage=${encodeURIComponent(AQ.stage)}" target="_blank" rel="noopener">${icon("download",18)}<span>التقرير الشامل لجميع الطلاب PDF</span></a>`:""}
     </div>
     ${studs.length||AQ.user?renderAnalytics(d,{scope:AQ.user?"student":"group"}):emptyHTML("لا يوجد طلاب في هذا النطاق","أضف حسابات الطلاب من «المستخدمون»، أو دعهم ينشئون حساباتهم من صفحة الدخول.")}`;
   $("ast").onchange=e=>{AQ.stage=e.target.value;AQ.user="";show();};
@@ -209,7 +207,7 @@ async function staffUsers(title,sub){
     $("ulist").innerHTML=rows.length?rows.map(u=>`<tr${USEL.has(u.id)?' class="sel"':""}>
       <td>${canManage(u)?`<input type="checkbox" data-sel="${u.id}" ${USEL.has(u.id)?"checked":""} aria-label="تحديد ${esc(u.full_name)}">`:""}</td>
       <td>${u.role==="student"?`<a class="link" href="/profile.html?id=${u.id}"><bdi>${esc(u.full_name)}</bdi></a>`:`<bdi>${esc(u.full_name)}</bdi>`}</td>
-      <td style="white-space:nowrap">${u.role==="student"?`<a class="mini" href="/report.html?id=${u.id}" target="_blank" rel="noopener">تقرير PDF</a> `:""}${canManage(u)?`<button class="mini" data-pw="${u.id}">كلمة المرور</button> <button class="mini danger" data-del="${u.id}">حذف</button>`:""}</td><td><bdi dir="ltr">${esc(u.username)}</bdi></td><td>${esc(u.school||"—")}</td>
+      <td style="white-space:nowrap">${canManage(u)?`<button class="mini" data-pw="${u.id}">كلمة المرور</button> <button class="mini danger" data-del="${u.id}">حذف</button>`:""}</td><td><bdi dir="ltr">${esc(u.username)}</bdi></td><td>${esc(u.school||"—")}</td>
       <td>${u.role==="student"&&u.id!==ME.id?`<select class="mini" data-stage="${u.id}" aria-label="مرحلة ${esc(u.full_name)}"><option value="">—</option>${STAGES.map(s=>`<option ${s===u.stage?"selected":""}>${s}</option>`).join("")}</select>`:esc(u.stage||"—")}</td><td>${esc(u.class_name||"—")}</td><td>${ROLES[u.role]}</td>
       <td>${u.attempts}</td><td>${u.best==null?"—":u.best+"%"}</td><td>${u.role==="student"?`<span class="status">${icon("trophy",16)}${u.badges}</span>`:"—"}</td>
 </tr>`).join("")
